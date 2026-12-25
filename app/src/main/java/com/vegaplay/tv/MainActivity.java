@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
         }
         webView.setVisibility(View.VISIBLE);
         setRequestedOrientation(originalOrientation);
+        webView.requestFocus();
         enterImmersiveMode();
     }
 
@@ -76,10 +77,13 @@ public class MainActivity extends Activity {
                 customView = view;
                 customViewCallback = callback;
                 originalOrientation = getRequestedOrientation();
+                customView.setFocusable(true);
+                customView.setFocusableInTouchMode(true);
                 webView.setVisibility(View.GONE);
                 rootLayout.addView(customView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
+                customView.requestFocus();
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 enterImmersiveMode();
             }
@@ -98,11 +102,28 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-            if (customView != null) {
+        if (customView != null) {
+            int key = event.getKeyCode();
+            if (key == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
                 exitFullscreen();
                 return true;
             }
+
+            // Route TV remote navigation keys to the fullscreen player first.
+            if (key == KeyEvent.KEYCODE_DPAD_UP ||
+                key == KeyEvent.KEYCODE_DPAD_DOWN ||
+                key == KeyEvent.KEYCODE_DPAD_LEFT ||
+                key == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                key == KeyEvent.KEYCODE_DPAD_CENTER ||
+                key == KeyEvent.KEYCODE_ENTER ||
+                key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                key == KeyEvent.KEYCODE_MEDIA_PLAY ||
+                key == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                if (!customView.hasFocus()) customView.requestFocus();
+                if (customView.dispatchKeyEvent(event)) return true;
+            }
+        } else if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
+                   event.getAction() == KeyEvent.ACTION_UP) {
             if (webView != null && webView.canGoBack()) {
                 webView.goBack();
                 return true;
