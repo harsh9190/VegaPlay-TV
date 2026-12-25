@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private volatile boolean domPlayerFullscreen = false;
+    private boolean backPressedOnceInCustomView = false;
 
     public class VegaTvBridge {
         @JavascriptInterface public void setPlayerFullscreen(boolean active) {
@@ -70,6 +71,7 @@ public class MainActivity extends Activity {
             + "var v=document.querySelector('video');if(!v)return;"
             + "var root=window.__vegaPlayerRoot;"
             + "if(!root||!root.contains(v)){root=v.closest('.plyr,.jwplayer,.video-js,.dplayer,.artplayer,.flowplayer,[class*=player],[id*=player]')||v.parentElement||v;window.__vegaPlayerRoot=root;}"
+            + "if(k==='ArrowDown'){var b=root.getBoundingClientRect(),px=Math.round(b.left+b.width/2),py=Math.round(b.top+b.height/2),target=document.elementFromPoint(px,py)||v;['mousemove','pointermove'].forEach(function(t){try{target.dispatchEvent(new MouseEvent(t,{bubbles:true,cancelable:true,clientX:px,clientY:py,view:window}));}catch(e){}});}"
             + "function vis(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>2&&r.height>2&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&!x.disabled&&!x.closest('[aria-hidden=true],[hidden]');}"
             + "var cur=document.activeElement,sel='button,[role=button],[role=menuitem],[role=option],[role=menuitemradio],[tabindex],a,input,select,[aria-label]';if(cur&&cur!==document.body&&cur!==v&&!vis(cur)){try{cur.blur();}catch(e){}cur=document.body;}"
             + "var menu=Array.from(root.querySelectorAll('[role=menu],[role=listbox],[data-state=open],[aria-expanded=true]')).some(vis);"
@@ -165,7 +167,13 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (customView != null) { exitFullscreen(); return true; }
+                if (customView != null) {
+                    if (!backPressedOnceInCustomView) {
+                        backPressedOnceInCustomView = true;
+                        if (webView != null) webView.evaluateJavascript("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}));})()", null);
+                    } else { backPressedOnceInCustomView = false; exitFullscreen(); }
+                    return true;
+                }
                 if (domPlayerFullscreen) {
                     webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();}})()", null);
                     return true;
@@ -177,7 +185,7 @@ public class MainActivity extends Activity {
             }
             return true;
         }
-        if (handleRemoteKey(event)) return true;
+        if (handleRemoteKey(event)) { if (event.getAction() == KeyEvent.ACTION_DOWN) backPressedOnceInCustomView = false; return true; }
         return super.dispatchKeyEvent(event);
     }
 
