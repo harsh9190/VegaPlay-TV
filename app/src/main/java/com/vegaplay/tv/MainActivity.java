@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
             + "items.forEach(function(x,j){if(j===i)return;var q=x.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy,p,t;if(d==='ArrowRight'){if(dx<=1)return;p=dx;t=Math.abs(dy);}else if(d==='ArrowLeft'){if(dx>=-1)return;p=-dx;t=Math.abs(dy);}else if(d==='ArrowDown'){if(dy<=1)return;p=dy;t=Math.abs(dx);}else{if(dy>=-1)return;p=-dy;t=Math.abs(dx);}var z=p+2*t;if(z<best){best=z;n=j;}});if(n<0)return false;}"
             + "items.forEach(function(x){x.classList.remove('vega-tv-focused');});var x=items[n];if(!x.hasAttribute('tabindex'))x.setAttribute('tabindex','0');x.focus();x.classList.add('vega-tv-focused');return true;}"
             + "if(k==='ArrowUp'||k==='ArrowDown'){if(move(k))return;}"
-            + "else if(k==='ArrowLeft'||k==='ArrowRight'){if(menu&&move(k))return;try{v.currentTime=Math.max(0,Math.min(v.duration||Infinity,v.currentTime+(k==='ArrowLeft'?-5:5)));}catch(e){}return;}"
+            + "else if(k==='ArrowLeft'||k==='ArrowRight'){var onControl=!!(cur&&cur!==document.body&&cur!==v&&(root.contains(cur)||cur.closest('[role=menu],[role=listbox],[role=option],[data-state=open],[aria-expanded=true]')));if((menu||onControl)&&move(k))return;if(onControl)return;try{v.currentTime=Math.max(0,Math.min(v.duration||Infinity,v.currentTime+(k==='ArrowLeft'?-5:5)));}catch(e){}return;}"
             + "else if(k==='Enter'){if(root.contains(cur)&&cur!==v){var fl=((cur.getAttribute('aria-label')||'')+' '+(cur.getAttribute('title')||'')+' '+(cur.innerText||'')+' '+(cur.className||'')+' '+(cur.getAttribute('data-testid')||'')).toLowerCase();if(/full.?screen|fullscreen|expand|theater/.test(fl)){var p=v.closest('.plyr,.jwplayer,.video-js,.dplayer,.artplayer,.flowplayer,[class*=player],[id*=player]')||v.parentElement||v;var a=p.classList.contains('vega-tv-fullscreen');if(a){window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(false);p.classList.remove('vega-tv-fullscreen');document.documentElement.classList.remove('vega-tv-fullscreen');document.body&&document.body.classList.remove('vega-tv-fullscreen');}else{window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(true);p.classList.add('vega-tv-fullscreen');document.documentElement.classList.add('vega-tv-fullscreen');document.body&&document.body.classList.add('vega-tv-fullscreen');}return;}cur.click();return;}if(v.paused)v.play();else v.pause();return;}"
             + "else if(k===' '||k==='MediaPlayPause'){if(v.paused)v.play();else v.pause();return;}else if(k==='MediaPlay'){v.play();return;}else if(k==='MediaPause'){v.pause();return;}"
             + "})();";
@@ -109,12 +109,9 @@ public class MainActivity extends Activity {
             default: key = "MediaPause"; break;
         }
         if (customView != null) {
-            // Forward remote input to the page player if the native video surface
-            // does not consume it.
-            if (customView.dispatchKeyEvent(event)) return true;
-            if (webView != null) {
-                webView.evaluateJavascript(remoteKeyScript(key), null);
-            }
+            // The native video surface can consume DPAD events without moving
+            // the HTML player focus. Route them to the WebView player controls.
+            if (webView != null) webView.evaluateJavascript(remoteKeyScript(key), null);
             return true;
         }
         if (webView != null) webView.evaluateJavascript(remoteKeyScript(key), null);
