@@ -57,7 +57,6 @@ public class MainActivity extends Activity {
             + "var active=null;function enter(el){if(!el)return;active=el;window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(true);el.classList.add('vega-tv-fullscreen');document.documentElement.classList.add('vega-tv-fullscreen');document.body&&document.body.classList.add('vega-tv-fullscreen');setTimeout(function(){el.focus&&el.focus();},50);}"
             + "function leave(){window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(false);if(active)active.classList.remove('vega-tv-fullscreen');active=null;document.documentElement.classList.remove('vega-tv-fullscreen');document.body&&document.body.classList.remove('vega-tv-fullscreen');}"
             + "try{Object.defineProperty(document,'fullscreenElement',{configurable:true,get:function(){return active;}});}catch(e){}"
-            + "document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[role=button],[aria-label],[title]');if(!b)return;var label=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')+' '+(b.className||'')).toLowerCase();if(!/full.?screen|fullscreen|expand|theater/.test(label))return;setTimeout(function(){if(active){leave();return;}var v=document.querySelector('video');if(!v)return;var p=v.closest('.plyr,.jwplayer,.video-js,.dplayer,.artplayer,.flowplayer,[class*=player],[id*=player]')||v.parentElement||v;enter(p);},120);},true);"
             + "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&active){leave();e.preventDefault();e.stopPropagation();}},true);"
             + "var styleFocus=function(){document.querySelectorAll('.vega-tv-focused').forEach(function(x){x.classList.remove('vega-tv-focused');});var a=document.activeElement;if(a&&a!==document.body)a.classList.add('vega-tv-focused');};"
             + "document.addEventListener('focusin',styleFocus,true);"
@@ -110,9 +109,13 @@ public class MainActivity extends Activity {
             default: key = "MediaPause"; break;
         }
         if (customView != null) {
-            // A real browser fullscreen custom view is still active; let Chromium
-            // receive the key rather than sending it to the hidden page.
-            return customView.dispatchKeyEvent(event);
+            // Forward remote input to the page player if the native video surface
+            // does not consume it.
+            if (customView.dispatchKeyEvent(event)) return true;
+            if (webView != null) {
+                webView.evaluateJavascript(remoteKeyScript(key), null);
+            }
+            return true;
         }
         if (webView != null) webView.evaluateJavascript(remoteKeyScript(key), null);
         return true;
