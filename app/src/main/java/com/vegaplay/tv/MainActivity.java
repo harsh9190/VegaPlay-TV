@@ -141,16 +141,17 @@ public class MainActivity extends Activity {
         String js = "(function(){"
             + "var k=" + org.json.JSONObject.quote(key) + ";"
             + "var e=new KeyboardEvent('keydown',{key:k,code:k,bubbles:true,cancelable:true});"
-            + "document.dispatchEvent(e);"
-            + "if(document.activeElement)document.activeElement.dispatchEvent(e);"
+            + "var t=document.activeElement||document;"
+            + "var e=new KeyboardEvent('keydown',{key:k,code:k,bubbles:true,cancelable:true});"
+            + "var handled=!t.dispatchEvent(e);"
             + "var v=document.querySelector('video');"
-            + "if(v){"
+            + "if(v&&!handled){"
             + "if(k==='ArrowLeft')v.currentTime=Math.max(0,v.currentTime-5);"
             + "else if(k==='ArrowRight')v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5);"
             + "else if(k===' '||k==='MediaPlayPause'||k==='Enter'){if(v.paused)v.play();else v.pause();}"
             + "else if(k==='MediaPlay')v.play();"
             + "else if(k==='MediaPause')v.pause();"
-            + "}"
+            + "}
             + "})();";
         if (webView != null) webView.evaluateJavascript(js, null);
         return true;
