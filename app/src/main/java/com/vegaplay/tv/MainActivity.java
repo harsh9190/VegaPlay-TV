@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
                 rootLayout.addView(customView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
+                // Let the fullscreen view participate in Android's normal focus
+                // and key dispatch rather than manually consuming DPAD events.
                 customView.requestFocus();
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 enterImmersiveMode();
@@ -102,33 +104,21 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (customView != null) {
-            int key = event.getKeyCode();
-            if (key == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
+            event.getAction() == KeyEvent.ACTION_UP) {
+            if (customView != null) {
                 exitFullscreen();
                 return true;
             }
-
-            // Route TV remote navigation keys to the fullscreen player first.
-            if (key == KeyEvent.KEYCODE_DPAD_UP ||
-                key == KeyEvent.KEYCODE_DPAD_DOWN ||
-                key == KeyEvent.KEYCODE_DPAD_LEFT ||
-                key == KeyEvent.KEYCODE_DPAD_RIGHT ||
-                key == KeyEvent.KEYCODE_DPAD_CENTER ||
-                key == KeyEvent.KEYCODE_ENTER ||
-                key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                key == KeyEvent.KEYCODE_MEDIA_PLAY ||
-                key == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                if (!customView.hasFocus()) customView.requestFocus();
-                if (customView.dispatchKeyEvent(event)) return true;
-            }
-        } else if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
-                   event.getAction() == KeyEvent.ACTION_UP) {
             if (webView != null && webView.canGoBack()) {
                 webView.goBack();
                 return true;
             }
         }
+
+        // Do not manually dispatch DPAD/media keys to customView. Android's
+        // normal focused-view dispatch allows the web player's own controls
+        // to receive navigation and selection events.
         return super.dispatchKeyEvent(event);
     }
 
