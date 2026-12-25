@@ -60,21 +60,20 @@ public class MainActivity extends Activity {
 
     private String remoteKeyScript(String key) {
         return "(function(){var k=" + org.json.JSONObject.quote(key) + ";"
-            + "var visible=function(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>1&&r.height>1&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&!x.disabled;};"
-            + "var selector='button,[role=button],[role=menuitem],[role=option],[tabindex],a,input,select,video,[aria-label]';"
-            + "var all=Array.from(document.querySelectorAll(selector)).filter(visible);"
-            + "var cur=document.activeElement,idx=all.indexOf(cur);"
-            + "var controls=all.filter(function(x){return x.tagName!=='VIDEO'&&x.tagName!=='INPUT'&&x.tagName!=='SELECT';});"
-            + "function move(d){var list=controls.length?controls:all;if(!list.length)return false;var i=list.indexOf(cur),next=0;"
-            + "if(i<0)next=(d==='ArrowUp'||d==='ArrowLeft')?list.length-1:0;else{var a=list[i].getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=1e20,bi=-1;"
-            + "list.forEach(function(el,j){if(j===i)return;var r=el.getBoundingClientRect(),dx=r.left+r.width/2-ax,dy=r.top+r.height/2-ay,p,s;"
-            + "if(d==='ArrowRight'){if(dx<=1)return;p=dx;s=Math.abs(dy);}else if(d==='ArrowLeft'){if(dx>=-1)return;p=-dx;s=Math.abs(dy);}else if(d==='ArrowDown'){if(dy<=1)return;p=dy;s=Math.abs(dx);}else{if(dy>=-1)return;p=-dy;s=Math.abs(dx);}var score=p+s*2;if(score<best){best=score;bi=j;}});"
-            + "next=bi>=0?bi:(i+(d==='ArrowLeft'||d==='ArrowUp'?-1:1)+list.length)%list.length;}"
-            + "list.forEach(function(x){x.classList.remove('vega-tv-focused');});var el=list[next];if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','0');el.focus();el.classList.add('vega-tv-focused');return true;}"
+            + "var v=document.querySelector('video');if(!v)return;"
+            + "var root=window.__vegaPlayerRoot;"
+            + "if(!root||!root.contains(v)){root=v.closest('.plyr,.jwplayer,.video-js,.dplayer,.artplayer,.flowplayer,[class*=player],[id*=player]')||v.parentElement||v;window.__vegaPlayerRoot=root;}"
+            + "function vis(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>2&&r.height>2&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&!x.disabled&&!x.closest('[aria-hidden=true],[hidden]');}"
+            + "var cur=document.activeElement,sel='button,[role=button],[role=menuitem],[role=option],[role=menuitemradio],[tabindex],a,input,select,[aria-label]';"
+            + "var menu=Array.from(root.querySelectorAll('[role=menu],[role=listbox],[data-state=open],[aria-expanded=true]')).some(vis);"
+            + "var items=Array.from(root.querySelectorAll(sel)).filter(vis).filter(function(x){return x!==v;});"
+            + "function move(d){if(!items.length)return false;var i=items.indexOf(cur),n=-1;if(i<0)n=0;else{var r=cur.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,best=1e30;"
+            + "items.forEach(function(x,j){if(j===i)return;var q=x.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy,p,t;if(d==='ArrowRight'){if(dx<=1)return;p=dx;t=Math.abs(dy);}else if(d==='ArrowLeft'){if(dx>=-1)return;p=-dx;t=Math.abs(dy);}else if(d==='ArrowDown'){if(dy<=1)return;p=dy;t=Math.abs(dx);}else{if(dy>=-1)return;p=-dy;t=Math.abs(dx);}var z=p+2*t;if(z<best){best=z;n=j;}});if(n<0)return false;}"
+            + "items.forEach(function(x){x.classList.remove('vega-tv-focused');});var x=items[n];if(!x.hasAttribute('tabindex'))x.setAttribute('tabindex','0');x.focus();x.classList.add('vega-tv-focused');return true;}"
             + "if(k==='ArrowUp'||k==='ArrowDown'){if(move(k))return;}"
-            + "else if(k==='ArrowLeft'||k==='ArrowRight'){if(cur&&cur!==document.body&&cur!==document.documentElement&&cur.tagName!=='VIDEO'){if(move(k))return;}}"
-            + "else if(k==='Enter'){if(cur&&cur!==document.body&&cur!==document.documentElement){cur.click();return;}}"
-            + "var v=document.querySelector('video');if(v){if(k==='ArrowLeft')v.currentTime=Math.max(0,v.currentTime-5);else if(k==='ArrowRight')v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5);else if(k===' '||k==='MediaPlayPause'){if(v.paused)v.play();else v.pause();}else if(k==='MediaPlay')v.play();else if(k==='MediaPause')v.pause();}"
+            + "else if(k==='ArrowLeft'||k==='ArrowRight'){if(menu&&move(k))return;try{v.currentTime=Math.max(0,Math.min(v.duration||Infinity,v.currentTime+(k==='ArrowLeft'?-5:5)));}catch(e){}return;}"
+            + "else if(k==='Enter'){if(root.contains(cur)&&cur!==v){cur.click();return;}if(v.paused)v.play();else v.pause();return;}"
+            + "else if(k===' '||k==='MediaPlayPause'){if(v.paused)v.play();else v.pause();return;}else if(k==='MediaPlay'){v.play();return;}else if(k==='MediaPause'){v.pause();return;}"
             + "})();";
     }
 
@@ -154,9 +153,15 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-            if (customView != null) { exitFullscreen(); return true; }
-            if (webView != null && webView.canGoBack()) { webView.goBack(); return true; }
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (customView != null) { exitFullscreen(); return true; }
+                if (webView != null) {
+                    webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();return;}})()", null);
+                    if (webView.canGoBack()) webView.goBack();
+                }
+            }
+            return true;
         }
         if (handleRemoteKey(event)) return true;
         return super.dispatchKeyEvent(event);
