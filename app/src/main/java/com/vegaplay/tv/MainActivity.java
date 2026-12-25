@@ -3,6 +3,7 @@ package com.vegaplay.tv;
 import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -17,6 +18,13 @@ public class MainActivity extends Activity {
     private FrameLayout rootLayout;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private volatile boolean domPlayerFullscreen = false;
+
+    public class VegaTvBridge {
+        @JavascriptInterface public void setPlayerFullscreen(boolean active) {
+            domPlayerFullscreen = active;
+        }
+    }
 
     private void enterImmersiveMode() {
         getWindow().getDecorView().setSystemUiVisibility(
@@ -46,8 +54,8 @@ public class MainActivity extends Activity {
             + "if(window.__vegaTvPatchInstalled)return;window.__vegaTvPatchInstalled=true;"
             + "var css='.vega-tv-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483647!important;background:#000!important;}html.vega-tv-fullscreen,body.vega-tv-fullscreen{width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;} .vega-tv-focused{outline:3px solid #00a8ff!important;outline-offset:3px!important;}';"
             + "var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);"
-            + "var active=null;function enter(el){if(!el)return;active=el;el.classList.add('vega-tv-fullscreen');document.documentElement.classList.add('vega-tv-fullscreen');document.body&&document.body.classList.add('vega-tv-fullscreen');setTimeout(function(){el.focus&&el.focus();},50);}"
-            + "function leave(){if(active)active.classList.remove('vega-tv-fullscreen');active=null;document.documentElement.classList.remove('vega-tv-fullscreen');document.body&&document.body.classList.remove('vega-tv-fullscreen');}"
+            + "var active=null;function enter(el){if(!el)return;active=el;window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(true);el.classList.add('vega-tv-fullscreen');document.documentElement.classList.add('vega-tv-fullscreen');document.body&&document.body.classList.add('vega-tv-fullscreen');setTimeout(function(){el.focus&&el.focus();},50);}"
+            + "function leave(){window.VegaTvBridge&&window.VegaTvBridge.setPlayerFullscreen(false);if(active)active.classList.remove('vega-tv-fullscreen');active=null;document.documentElement.classList.remove('vega-tv-fullscreen');document.body&&document.body.classList.remove('vega-tv-fullscreen');}"
             + "try{Object.defineProperty(document,'fullscreenElement',{configurable:true,get:function(){return active;}});}catch(e){}"
             + "['requestFullscreen','webkitRequestFullscreen','mozRequestFullScreen','msRequestFullscreen'].forEach(function(n){try{Element.prototype[n]=function(){enter(this);return Promise.resolve();};}catch(e){}});"
             + "['exitFullscreen','webkitExitFullscreen','mozCancelFullScreen','msExitFullscreen'].forEach(function(n){try{document[n]=function(){leave();return Promise.resolve();};}catch(e){}});"
@@ -55,6 +63,7 @@ public class MainActivity extends Activity {
             + "var styleFocus=function(){document.querySelectorAll('.vega-tv-focused').forEach(function(x){x.classList.remove('vega-tv-focused');});var a=document.activeElement;if(a&&a!==document.body)a.classList.add('vega-tv-focused');};"
             + "document.addEventListener('focusin',styleFocus,true);"
             + "})();";
+        view.addJavascriptInterface(new VegaTvBridge(), "VegaTvBridge");
         view.evaluateJavascript(js, null);
     }
 
@@ -85,7 +94,9 @@ public class MainActivity extends Activity {
             code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
             code == KeyEvent.KEYCODE_SPACE;
-        if (!supported || event.getAction() != KeyEvent.ACTION_DOWN) return supported;
+        if (!supported) return false;
+        if (customView == null && !domPlayerFullscreen) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
         String key;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: key = "ArrowUp"; break;
@@ -156,6 +167,10 @@ public class MainActivity extends Activity {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
                 if (customView != null) { exitFullscreen(); return true; }
+                if (domPlayerFullscreen) {
+                    webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();}})()", null);
+                    return true;
+                }
                 if (webView != null) {
                     webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();return;}})()", null);
                     if (webView.canGoBack()) webView.goBack();
