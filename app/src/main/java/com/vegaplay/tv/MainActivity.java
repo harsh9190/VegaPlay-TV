@@ -2,23 +2,21 @@ package com.vegaplay.tv;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.CookieManager;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.content.pm.ActivityInfo;
 
 public class MainActivity extends Activity {
     private WebView webView;
     private FrameLayout rootLayout;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private int originalOrientation;
 
     private void enterImmersiveMode() {
         getWindow().getDecorView().setSystemUiVisibility(
@@ -39,92 +37,57 @@ public class MainActivity extends Activity {
             customViewCallback = null;
         }
         webView.setVisibility(View.VISIBLE);
-        setRequestedOrientation(originalOrientation);
         webView.requestFocus();
         enterImmersiveMode();
     }
 
-    @Override public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        enterImmersiveMode();
-
-        rootLayout = new FrameLayout(this);
-        webView = new WebView(this);
-        rootLayout.addView(webView, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(rootLayout);
-
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.requestFocus(View.FOCUS_DOWN);
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true);
-        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        webView.getSettings().setLoadWithOverviewMode(true);
-        webView.getSettings().setUseWideViewPort(true);
-        webView.getSettings().setUserAgentString(
-            webView.getSettings().getUserAgentString().replace("; wv", ""));
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override public void onShowCustomView(View view, CustomViewCallback callback) {
-                if (customView != null) {
-                    callback.onCustomViewHidden();
-                    return;
-                }
-                customView = view;
-                customViewCallback = callback;
-                originalOrientation = getRequestedOrientation();
-                customView.setFocusable(true);
-                customView.setFocusableInTouchMode(true);
-                webView.setVisibility(View.GONE);
-                rootLayout.addView(customView, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-                // Let the fullscreen view participate in Android's normal focus
-                // and key dispatch rather than manually consuming DPAD events.
-                customView.requestFocus();
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                enterImmersiveMode();
-            }
-
-            @Override public void onHideCustomView() {
-                exitFullscreen();
-            }
-        });
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return false;
-            }
-        });
-        webView.loadUrl("https://vegaplay.im/");
+    private void installTvPlayerMode(WebView view) {
+        String js = "(function(){"
+            + "if(window.__vegaTvPatchInstalled)return;window.__vegaTvPatchInstalled=true;"
+            + "var css='.vega-tv-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;z-index:2147483647!important;background:#000!important;}html.vega-tv-fullscreen,body.vega-tv-fullscreen{width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;} .vega-tv-focused{outline:3px solid #00a8ff!important;outline-offset:3px!important;}';"
+            + "var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);"
+            + "var active=null;function enter(el){if(!el)return;active=el;el.classList.add('vega-tv-fullscreen');document.documentElement.classList.add('vega-tv-fullscreen');document.body&&document.body.classList.add('vega-tv-fullscreen');setTimeout(function(){el.focus&&el.focus();},50);}"
+            + "function leave(){if(active)active.classList.remove('vega-tv-fullscreen');active=null;document.documentElement.classList.remove('vega-tv-fullscreen');document.body&&document.body.classList.remove('vega-tv-fullscreen');}"
+            + "try{Object.defineProperty(document,'fullscreenElement',{configurable:true,get:function(){return active;}});}catch(e){}"
+            + "['requestFullscreen','webkitRequestFullscreen','mozRequestFullScreen','msRequestFullscreen'].forEach(function(n){try{Element.prototype[n]=function(){enter(this);return Promise.resolve();};}catch(e){}});"
+            + "['exitFullscreen','webkitExitFullscreen','mozCancelFullScreen','msExitFullscreen'].forEach(function(n){try{document[n]=function(){leave();return Promise.resolve();};}catch(e){}});"
+            + "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&active){leave();e.preventDefault();e.stopPropagation();}},true);"
+            + "var styleFocus=function(){document.querySelectorAll('.vega-tv-focused').forEach(function(x){x.classList.remove('vega-tv-focused');});var a=document.activeElement;if(a&&a!==document.body)a.classList.add('vega-tv-focused');};"
+            + "document.addEventListener('focusin',styleFocus,true);"
+            + "})();";
+        view.evaluateJavascript(js, null);
     }
 
-    private boolean handleFullscreenRemoteKey(KeyEvent event) {
-        if (customView == null) return false;
+    private String remoteKeyScript(String key) {
+        return "(function(){var k=" + org.json.JSONObject.quote(key) + ";"
+            + "var visible=function(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>1&&r.height>1&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&!x.disabled;};"
+            + "var selector='button,[role=button],[role=menuitem],[role=option],[tabindex],a,input,select,video,[aria-label]';"
+            + "var all=Array.from(document.querySelectorAll(selector)).filter(visible);"
+            + "var cur=document.activeElement,idx=all.indexOf(cur);"
+            + "var controls=all.filter(function(x){return x.tagName!=='VIDEO'&&x.tagName!=='INPUT'&&x.tagName!=='SELECT';});"
+            + "function move(d){var list=controls.length?controls:all;if(!list.length)return false;var i=list.indexOf(cur),next=0;"
+            + "if(i<0)next=(d==='ArrowUp'||d==='ArrowLeft')?list.length-1:0;else{var a=list[i].getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=1e20,bi=-1;"
+            + "list.forEach(function(el,j){if(j===i)return;var r=el.getBoundingClientRect(),dx=r.left+r.width/2-ax,dy=r.top+r.height/2-ay,p,s;"
+            + "if(d==='ArrowRight'){if(dx<=1)return;p=dx;s=Math.abs(dy);}else if(d==='ArrowLeft'){if(dx>=-1)return;p=-dx;s=Math.abs(dy);}else if(d==='ArrowDown'){if(dy<=1)return;p=dy;s=Math.abs(dx);}else{if(dy>=-1)return;p=-dy;s=Math.abs(dx);}var score=p+s*2;if(score<best){best=score;bi=j;}});"
+            + "next=bi>=0?bi:(i+(d==='ArrowLeft'||d==='ArrowUp'?-1:1)+list.length)%list.length;}"
+            + "list.forEach(function(x){x.classList.remove('vega-tv-focused');});var el=list[next];if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','0');el.focus();el.classList.add('vega-tv-focused');return true;}"
+            + "if(k==='ArrowUp'||k==='ArrowDown'){if(move(k))return;}"
+            + "else if(k==='ArrowLeft'||k==='ArrowRight'){if(cur&&cur!==document.body&&cur!==document.documentElement&&cur.tagName!=='VIDEO'){if(move(k))return;}}"
+            + "else if(k==='Enter'){if(cur&&cur!==document.body&&cur!==document.documentElement){cur.click();return;}}"
+            + "var v=document.querySelector('video');if(v){if(k==='ArrowLeft')v.currentTime=Math.max(0,v.currentTime-5);else if(k==='ArrowRight')v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5);else if(k===' '||k==='MediaPlayPause'){if(v.paused)v.play();else v.pause();}else if(k==='MediaPlay')v.play();else if(k==='MediaPause')v.pause();}"
+            + "})();";
+    }
 
+    private boolean handleRemoteKey(KeyEvent event) {
         int code = event.getKeyCode();
-        boolean supported =
-            code == KeyEvent.KEYCODE_DPAD_UP ||
-            code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT ||
-            code == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            code == KeyEvent.KEYCODE_DPAD_CENTER ||
-            code == KeyEvent.KEYCODE_ENTER ||
-            code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            code == KeyEvent.KEYCODE_MEDIA_PLAY ||
-            code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+        boolean supported = code == KeyEvent.KEYCODE_DPAD_UP ||
+            code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_LEFT ||
+            code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_CENTER ||
+            code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
             code == KeyEvent.KEYCODE_SPACE;
-
-        if (!supported) return false;
-
-        // Handle navigation in the page first. The fullscreen custom view often
-        // consumes DPAD keys before the WebView's DOM can process them.
-        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
-        String key = "";
+        if (!supported || event.getAction() != KeyEvent.ACTION_DOWN) return supported;
+        String key;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: key = "ArrowUp"; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: key = "ArrowDown"; break;
@@ -135,64 +98,67 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
             case KeyEvent.KEYCODE_SPACE: key = " "; break;
             case KeyEvent.KEYCODE_MEDIA_PLAY: key = "MediaPlay"; break;
-            case KeyEvent.KEYCODE_MEDIA_PAUSE: key = "MediaPause"; break;
+            default: key = "MediaPause"; break;
         }
-
-        String js = "(function(){"
-            + "var k=" + org.json.JSONObject.quote(key) + ";"
-            + "var sel='button,[role=button],[tabindex],a,input,select,video';"
-            + "var all=Array.from(document.querySelectorAll(sel)).filter(function(x){"
-            + "var r=x.getBoundingClientRect(),s=getComputedStyle(x);"
-            + "return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&!x.disabled;"
-            + "});"
-            + "var cur=document.activeElement,idx=all.indexOf(cur);"
-            + "var target=(cur&&cur!==document.body)?cur:document;"
-            + "var ev=new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true});"
-            + "var pageHandled=!target.dispatchEvent(ev);"
-            + "function move(d){"
-            + "if(!all.length)return false;"
-            + "var next;"
-            + "if(idx<0){next=(d==='ArrowUp'||d==='ArrowLeft')?all.length-1:0;}"
-            + "else{"
-            + "var a=all[idx].getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=1e20,bi=-1;"
-            + "all.forEach(function(el,i){if(i===idx)return;var r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,dx=x-ax,dy=y-ay,primary,secondary;"
-            + "if(d==='ArrowRight'){if(dx<=2)return;primary=dx;secondary=Math.abs(dy);}"
-            + "else if(d==='ArrowLeft'){if(dx>=-2)return;primary=-dx;secondary=Math.abs(dy);}"
-            + "else if(d==='ArrowDown'){if(dy<=2)return;primary=dy;secondary=Math.abs(dx);}"
-            + "else{if(dy>=-2)return;primary=-dy;secondary=Math.abs(dx);}"
-            + "var score=primary+secondary*2;if(score<best){best=score;bi=i;}});"
-            + "next=bi>=0?bi:(idx+(d==='ArrowLeft'||d==='ArrowUp'?-1:1)+all.length)%all.length;"
-            + "}"
-            + "all[next].setAttribute('tabindex','0');all[next].focus();all[next].scrollIntoView({block:'nearest',inline:'nearest'});"
-            + "all[next].style.outline='3px solid #00a8ff';return true;}"
-            + "if(pageHandled)return;"
-            + "if(k==='ArrowUp'||k==='ArrowDown'){move(k);return;}"
-            + "if((k==='ArrowLeft'||k==='ArrowRight')&&idx>=0){move(k);return;}"
-            + "if(k==='Enter'){if(idx>=0){cur.click();return;} }"
-            + "var v=document.querySelector('video');"
-            + "if(v){if(k==='ArrowLeft')v.currentTime=Math.max(0,v.currentTime-5);"
-            + "else if(k==='ArrowRight')v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5);"
-            + "else if(k===' '||k==='MediaPlayPause'){if(v.paused)v.play();else v.pause();}"
-            + "else if(k==='MediaPlay')v.play();else if(k==='MediaPause')v.pause();}"
-            + "})();";
-        if (webView != null) webView.evaluateJavascript(js, null);
+        if (customView != null) {
+            // A real browser fullscreen custom view is still active; let Chromium
+            // receive the key rather than sending it to the hidden page.
+            return customView.dispatchKeyEvent(event);
+        }
+        if (webView != null) webView.evaluateJavascript(remoteKeyScript(key), null);
         return true;
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
-            event.getAction() == KeyEvent.ACTION_UP) {
-            if (customView != null) {
-                exitFullscreen();
-                return true;
+    @Override public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        enterImmersiveMode();
+        rootLayout = new FrameLayout(this);
+        webView = new WebView(this);
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(rootLayout);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        webView.getSettings().setLoadWithOverviewMode(true);
+        webView.getSettings().setUseWideViewPort(true);
+        webView.getSettings().setUserAgentString(webView.getSettings().getUserAgentString().replace("; wv", ""));
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) { callback.onCustomViewHidden(); return; }
+                customView = view;
+                customViewCallback = callback;
+                webView.setVisibility(View.GONE);
+                rootLayout.addView(customView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                customView.setFocusable(true);
+                customView.setFocusableInTouchMode(true);
+                customView.requestFocus();
+                enterImmersiveMode();
             }
-            if (webView != null && webView.canGoBack()) {
-                webView.goBack();
-                return true;
+            @Override public void onHideCustomView() { exitFullscreen(); }
+        });
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return false; }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                installTvPlayerMode(view);
             }
-        }
+        });
+        webView.loadUrl("https://vegaplay.im/");
+    }
 
-        if (handleFullscreenRemoteKey(event)) return true;
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+            if (customView != null) { exitFullscreen(); return true; }
+            if (webView != null && webView.canGoBack()) { webView.goBack(); return true; }
+        }
+        if (handleRemoteKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
