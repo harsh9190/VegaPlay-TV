@@ -2,6 +2,7 @@ package com.vegaplay.tv;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -19,7 +20,8 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private volatile boolean domPlayerFullscreen = false;
-    private boolean backPressedOnceInCustomView = false;
+    private long lastBackPressTime = 0L;
+    private static final long DOUBLE_BACK_TIMEOUT_MS = 500L;
 
     public class VegaTvBridge {
         @JavascriptInterface public void setPlayerFullscreen(boolean active) {
@@ -168,18 +170,24 @@ public class MainActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (customView != null) {
-                    if (!backPressedOnceInCustomView) {
-                        backPressedOnceInCustomView = true;
-                        if (webView != null) webView.evaluateJavascript(remoteKeyScript("Escape"), null);
-                    } else { backPressedOnceInCustomView = false; exitFullscreen(); }
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                if (customView != null || domPlayerFullscreen) {
+                    long now = SystemClock.uptimeMillis();
+                    boolean isQuickSecondBack = lastBackPressTime > 0L &&
+                        now - lastBackPressTime <= DOUBLE_BACK_TIMEOUT_MS;
+                    lastBackPressTime = isQuickSecondBack ? 0L : now;
+                    if (isQuickSecondBack) {
+                        if (customView != null) {
+                            exitFullscreen();
+                        } else if (webView != null) {
+                            webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();}})()", null);
+                        }
+                    } else if (webView != null) {
+                        webView.evaluateJavascript(remoteKeyScript("Escape"), null);
+                    }
                     return true;
                 }
-                if (domPlayerFullscreen) {
-                    webView.evaluateJavascript(" (function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();}})()", null);
-                    return true;
-                }
+                lastBackPressTime = 0L;
                 if (webView != null) {
                     webView.evaluateJavascript("(function(){if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();return;}})()", null);
                     if (webView.canGoBack()) webView.goBack();
@@ -187,7 +195,7 @@ public class MainActivity extends Activity {
             }
             return true;
         }
-        if (handleRemoteKey(event)) { if (event.getAction() == KeyEvent.ACTION_DOWN) backPressedOnceInCustomView = false; return true; }
+        if (handleRemoteKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
