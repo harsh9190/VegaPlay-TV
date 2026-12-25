@@ -103,6 +103,59 @@ public class MainActivity extends Activity {
         webView.loadUrl("https://vegaplay.im/");
     }
 
+    private boolean handleFullscreenRemoteKey(KeyEvent event) {
+        if (customView == null) return false;
+
+        int code = event.getKeyCode();
+        boolean supported =
+            code == KeyEvent.KEYCODE_DPAD_UP ||
+            code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_DPAD_LEFT ||
+            code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            code == KeyEvent.KEYCODE_DPAD_CENTER ||
+            code == KeyEvent.KEYCODE_ENTER ||
+            code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            code == KeyEvent.KEYCODE_MEDIA_PLAY ||
+            code == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+            code == KeyEvent.KEYCODE_SPACE;
+
+        if (!supported) return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
+
+        // Send a browser-style key event to the page, then provide a fallback
+        // for ordinary HTML5 video elements when the page has no key handler.
+        String key = "";
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: key = "ArrowUp"; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: key = "ArrowDown"; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: key = "ArrowLeft"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: key = "ArrowRight"; break;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER: key = "Enter"; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_SPACE: key = " "; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: key = "MediaPlay"; break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: key = "MediaPause"; break;
+        }
+
+        String js = "(function(){"
+            + "var k=" + org.json.JSONObject.quote(key) + ";"
+            + "var e=new KeyboardEvent('keydown',{key:k,code:k,bubbles:true,cancelable:true});"
+            + "document.dispatchEvent(e);"
+            + "if(document.activeElement)document.activeElement.dispatchEvent(e);"
+            + "var v=document.querySelector('video');"
+            + "if(v){"
+            + "if(k==='ArrowLeft')v.currentTime=Math.max(0,v.currentTime-5);"
+            + "else if(k==='ArrowRight')v.currentTime=Math.min(v.duration||Infinity,v.currentTime+5);"
+            + "else if(k===' '||k==='MediaPlayPause'||k==='Enter'){if(v.paused)v.play();else v.pause();}"
+            + "else if(k==='MediaPlay')v.play();"
+            + "else if(k==='MediaPause')v.pause();"
+            + "}"
+            + "})();";
+        if (webView != null) webView.evaluateJavascript(js, null);
+        return true;
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
             event.getAction() == KeyEvent.ACTION_UP) {
@@ -116,9 +169,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Do not manually dispatch DPAD/media keys to customView. Android's
-        // normal focused-view dispatch allows the web player's own controls
-        // to receive navigation and selection events.
+        if (handleFullscreenRemoteKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
