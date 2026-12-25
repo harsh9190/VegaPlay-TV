@@ -120,9 +120,16 @@ public class MainActivity extends Activity {
             code == KeyEvent.KEYCODE_SPACE;
 
         if (!supported) return false;
+
+        // First give the actual fullscreen view and its focused descendants
+        // the original Android key event. This is important for native WebView
+        // fullscreen controls, which cannot be focused by JS sent to the hidden
+        // WebView alone.
+        if (customView.dispatchKeyEvent(event)) return true;
+
         if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
 
-        // Send a browser-style key event to the page, then provide a fallback
+        // If the fullscreen view did not consume the key, forward it to the page
         // for ordinary HTML5 video elements when the page has no key handler.
         String key = "";
         switch (code) {
