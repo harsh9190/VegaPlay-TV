@@ -121,16 +121,9 @@ public class MainActivity extends Activity {
 
         if (!supported) return false;
 
-        // First give the actual fullscreen view and its focused descendants
-        // the original Android key event. This is important for native WebView
-        // fullscreen controls, which cannot be focused by JS sent to the hidden
-        // WebView alone.
-        if (customView.dispatchKeyEvent(event)) return true;
-
+        // Handle navigation in the page first. The fullscreen custom view often
+        // consumes DPAD keys before the WebView's DOM can process them.
         if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
-
-        // If the fullscreen view did not consume the key, forward it to the page
-        // for ordinary HTML5 video elements when the page has no key handler.
         String key = "";
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: key = "ArrowUp"; break;
@@ -153,6 +146,9 @@ public class MainActivity extends Activity {
             + "return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&!x.disabled;"
             + "});"
             + "var cur=document.activeElement,idx=all.indexOf(cur);"
+            + "var target=(cur&&cur!==document.body)?cur:document;"
+            + "var ev=new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true});"
+            + "var pageHandled=!target.dispatchEvent(ev);"
             + "function move(d){"
             + "if(!all.length)return false;"
             + "var next;"
@@ -169,6 +165,7 @@ public class MainActivity extends Activity {
             + "}"
             + "all[next].setAttribute('tabindex','0');all[next].focus();all[next].scrollIntoView({block:'nearest',inline:'nearest'});"
             + "all[next].style.outline='3px solid #00a8ff';return true;}"
+            + "if(pageHandled)return;"
             + "if(k==='ArrowUp'||k==='ArrowDown'){move(k);return;}"
             + "if((k==='ArrowLeft'||k==='ArrowRight')&&idx>=0){move(k);return;}"
             + "if(k==='Enter'){if(idx>=0){cur.click();return;} }"
